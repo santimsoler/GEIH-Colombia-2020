@@ -87,7 +87,7 @@ foreach m in 01 02 03 04 05 06 {
     local f : word 1 of `f'
     use "`dtadir'/`f'", clear
     rename *, upper
-    keep DIRECTORIO SECUENCIA_P ORDEN P*
+    keep DIRECTORIO SECUENCIA_P ORDEN P* RAMA2D_R4 RAMA4D_R4 OFICIO
     save `ocu', replace
 
     * --- otros ingresos (solo existe en enero y febrero)
