@@ -13,7 +13,8 @@
 * Descarga de las bases (DANE, catálogo DANE-DIMPE-GEIH-2020):
 *   https://microdatos.dane.gov.co/index.php/catalog/780/get-microdata
 *   Bajar los archivos Enero, Febrero, Marzo, Abril, Mayo y Junio.
-* Resultado: geih_colombia_2020_q1q2.dta (variable trimestre: 1 = Q1, 2 = Q2).
+* Resultado: geih_colombia_2020_q1q2.dta (variable trimestre: 1 = Q1, 2 = Q2;
+* variable mes_n: 1 = enero ... 6 = junio).
 *
 * Disponibilidad:
 * - De marzo a junio, en las cabeceras (CLASE==1) se usó un formulario
@@ -147,6 +148,23 @@ label var trimestre "Trimestre (1=ene-mar, 2=abr-jun)"
 label define trimestre 1 "Q1 (ene-mar 2020)" 2 "Q2 (abr-jun 2020)"
 label values trimestre trimestre
 label var form_reducido "Formulario telefónico reducido (cabecera, mar-jun)"
+
+label var mes_n "Mes de 2020"
+label define mes_n 1 "Ene" 2 "Feb" 3 "Mar" 4 "Abr" 5 "May" 6 "Jun"
+label values mes_n mes_n
+
+* Régimen normativo vigente durante la mayor parte de cada mes
+gen regimen = mes_n
+replace regimen = 1 if mes_n <= 2
+replace regimen = mes_n - 1 if mes_n >= 3
+label var regimen "Régimen de aislamiento vigente en el mes"
+label define regimen ///
+    1 "Ene-feb: sin restricciones" ///
+    2 "Mar: aislamiento desde el 25/3 (D457)" ///
+    3 "Abr: aislamiento estricto (D457 y D531)" ///
+    4 "May: reapertura de construcción, industria y parte del comercio (D593, D636)" ///
+    5 "Jun: reapertura amplia, incluido el servicio doméstico (D749)"
+label values regimen regimen
 
 * montos: 98 = no sabe, 99 = no informa
 foreach v in P6500 P6750 P550 P7070 P6510S1 P6545S1 P6580S1 ///
@@ -283,24 +301,81 @@ gen salud_por_trabajo = (P6100 == 1 & inlist(P6110, 1, 4)) if ocu & inlist(P6090
 gen aporte_pension = (P6920 == 1) if ocu & inlist(P6920, 1, 2, 3)
 
 *------------------------------------------------------------------------------
-* Trabajadores de limpieza (ocupación, no sector)
-* OFICIO = ocupación según la Clasificación Nacional de Ocupaciones (CNO-70,
-* adaptada de la CIUO-68).
-*   Grupo 55: conserjes, limpiadores y afines.
-*   Grupo 54: servicio doméstico (empleadas domésticas, camareras de piso).
-* Como en el ejemplo de Argentina, se incluye el servicio doméstico.
+* Conversor OFICIO (CNO-70 / CIUO-68, 2 dígitos) a ISCO-08 (2 dígitos)
+* Equivalente al conversor CNO (Argentina) -> ISCO-08 de la cátedra. En
+* Colombia OFICIO tiene solo 2 dígitos (sin dígito de calificación), por lo
+* que la correspondencia es aproximada: se asigna el grupo ISCO-08 principal
+* de cada grupo CIUO-68. Casos ambiguos: 07 enfermería (32/22), 49
+* vendedores n.c.p. (95/52), 55 conserjes (91/515), 62 trabajadores
+* agropecuarios (92/61), 60 administradores agropecuarios (13/61).
 *------------------------------------------------------------------------------
-gen trab_limpieza           = inlist(OFICIO, 54, 55) if ocu & inrange(OFICIO, 1, 99)
-gen trab_limpieza_estricta  = (OFICIO == 55)         if ocu & inrange(OFICIO, 1, 99)
+recode OFICIO ///
+    (1 2 5 8             = 21) /// científicos, ingenieros, matemáticos
+    (6                   = 22) /// médicos, odontólogos, veterinarios
+    (7                   = 32) /// enfermería y otros técnicos de salud
+    (3 4 70              = 31) /// técnicos, oficiales de navegación, capataces
+    (9 12 14 15 16 17 19 = 26) /// economistas, juristas, artistas, etc.
+    (11                  = 24) /// contadores
+    (13                  = 23) /// docentes
+    (18                  = 34) /// deportistas
+    (20                  = 11) /// legisladores y altos funcionarios
+    (21                  = 12) /// gerentes
+    (40 50 51            = 14) /// gerentes de comercio, hotelería y restaurantes
+    (60                  = 13) /// administradores agropecuarios
+    (30 31 43 44         = 33) /// supervisores administrativos, agentes comerciales
+    (32 34 39            = 41) /// oficinistas, mecanógrafos
+    (33 35               = 43) /// contables, supervisores de transporte
+    (38                  = 42) /// telefonistas
+    (37                  = 44) /// carteros
+    (36 52 53 57 59      = 51) /// cocineros, meseros, peluqueros, otros servicios
+    (41 42 45            = 52) /// comerciantes y vendedores
+    (49                  = 95) /// vendedores ambulantes y n.c.p.
+    (58                  = 54) /// protección y vigilancia
+    (54 55 56            = 91) /// limpiadores y asistentes
+    (61                  = 61) /// agricultores
+    (63 64               = 62) /// forestales y pescadores
+    (62                  = 92) /// trabajadores agropecuarios
+    (82 93 95            = 71) /// construcción, pintores, canteros
+    (83 84 87            = 72) /// metalurgia, mecánicos, soldadores
+    (88 89 92 94         = 73) /// joyeros, alfareros, gráficos, artesanos
+    (85                  = 74) /// electricistas
+    (76 77 78 79 80 81   = 75) /// alimentos, textiles, calzado, madera
+    (86                  = 35) /// operadores de equipos de sonido y emisión
+    (71 72 73 74 75 90 91 96 = 81) /// operadores de planta y máquinas
+    (97 98               = 83) /// conductores y operadores de equipos
+    (99                  = 93) /// peones
+    (0                   = .)  /// sin clasificar
+    if ocu, gen(isco08_2d)
+
+gen isco08_1d = floor(isco08_2d / 10)
+label define isco08_1d 1 "Directores y gerentes" 2 "Profesionales" ///
+    3 "Técnicos" 4 "Apoyo administrativo" 5 "Servicios y vendedores" ///
+    6 "Agropecuarios calificados" 7 "Oficiales y artesanos" ///
+    8 "Operadores de máquinas" 9 "Ocupaciones elementales"
+label values isco08_1d isco08_1d
+
+*------------------------------------------------------------------------------
+* Trabajadores de limpieza (ocupación, no sector)
+* Como en Argentina, son el grupo 91 de la ISCO-08 ("Limpiadores y
+* asistentes"), en todos los sectores en que trabajan. En OFICIO (CNO-70):
+*   54: servicio doméstico (empleadas domésticas, camareras de piso)
+*   55: conserjes, limpiadores y afines
+*   56: lavanderos, tintoreros y planchadores
+*------------------------------------------------------------------------------
+gen trab_limpieza           = (isco08_2d == 91)      if ocu & inrange(OFICIO, 1, 99)
+gen trab_limpieza_estricta  = inlist(OFICIO, 55, 56) if ocu & inrange(OFICIO, 1, 99)
 
 * grupo CIIU a 3 dígitos (para armar los sectores)
 gen ciiu3 = floor(RAMA4D_R4 / 10) if ocu & RAMA4D_R4 > 0
 
 *------------------------------------------------------------------------------
-* Sector de actividad: los 10 sectores con más trabajadores de limpieza en Q1
-* 2020 (86% del total), más "Otros". Siguiendo el ejemplo de Argentina.
+* Sector de actividad: los sectores de la lista de Argentina con más
+* trabajadores de limpieza en Q1 2020, más lavanderías y otros servicios
+* personales (CIIU 960). Juntos cubren el 90% de los trabajadores de limpieza;
+* el resto va a "Otros". La distribución completa por división CIIU está en
+* la sección 4.
 *------------------------------------------------------------------------------
-gen sector = 11 if ocu & !missing(ciiu3)
+gen sector = 12 if ocu & !missing(ciiu3)
 replace sector = 1  if ocu & ciiu3 == 970                   // hogares empleadores
 replace sector = 2  if ocu & inrange(ciiu3, 851, 856)       // educación
 replace sector = 3  if ocu & inrange(ciiu3, 841, 843)       // administración pública
@@ -311,6 +386,7 @@ replace sector = 7  if ocu & ciiu3 == 889                   // asistencia social
 replace sector = 8  if ocu & ciiu3 == 682                   // inmobiliarias (propiedad horizontal)
 replace sector = 9  if ocu & inrange(ciiu3, 551, 559)       // alojamiento
 replace sector = 10 if ocu & inrange(ciiu3, 931, 932)       // deportes y recreación
+replace sector = 11 if ocu & ciiu3 == 960                   // lavanderías y otros servicios personales
 
 label define sector ///
     1  "Hogares empleadores de personal doméstico" ///
@@ -323,7 +399,8 @@ label define sector ///
     8  "Actividades inmobiliarias (incl. propiedad horizontal)" ///
     9  "Alojamiento (hoteles y similares)" ///
     10 "Actividades deportivas y recreativas" ///
-    11 "Otros"
+    11 "Lavanderías y otros servicios personales" ///
+    12 "Otros"
 label values sector sector
 
 *------------------------------------------------------------------------------
@@ -367,6 +444,29 @@ replace cuarentena = 0 if ocu & inlist(RAMA4D_R4, 8110, 8121, 8129, 8220, 9603)
 
 label define cuarentena 0 "Sector exceptuado (esencial)" 1 "Sector en cuarentena"
 label values cuarentena cuarentena
+
+*------------------------------------------------------------------------------
+* Dummy de cuarentena mes a mes (según el decreto vigente la mayor parte del
+* mes). Sirve para comparar los meses según los cambios normativos.
+*   Ene-mar: 0 en todos los sectores (el aislamiento rige desde el 25/3).
+*   Abr: igual a cuarentena (Decretos 457 y 531).
+*   May: reabren industria (CIIU 10-33) y construcción (41-43), Decreto
+*        593 desde el 27/4; y venta de materiales de construcción y
+*        ferretería (4752) y de libros y papelería (4761), Decreto 636
+*        desde el 11/5.
+*   Jun: Decreto 749 desde el 1/6: reabren el comercio mayorista y
+*        minorista (45-47), el servicio doméstico (970), lavanderías y
+*        peluquerías (9601, 9602), las actividades profesionales y técnicas
+*        (69-74), y museos y bibliotecas (9101, 9102).
+*------------------------------------------------------------------------------
+gen cuarentena_mes = 0 if ocu & !missing(cuarentena) & mes_n <= 3
+replace cuarentena_mes = cuarentena if ocu & mes_n >= 4
+replace cuarentena_mes = 0 if ocu & mes_n >= 5 & !missing(cuarentena) ///
+    & (inrange(RAMA2D_R4, 10, 33) | inrange(RAMA2D_R4, 41, 43) | inlist(RAMA4D_R4, 4752, 4761))
+replace cuarentena_mes = 0 if ocu & mes_n == 6 & !missing(cuarentena) ///
+    & (inrange(RAMA2D_R4, 45, 47) | ciiu3 == 970 | inrange(RAMA2D_R4, 69, 74) ///
+       | inlist(RAMA4D_R4, 9601, 9602, 9101, 9102))
+label values cuarentena_mes cuarentena
 
 *------------------------------------------------------------------------------
 * Sectores no-lockdown: los 10 sectores exceptuados de la cuarentena con más
@@ -437,12 +537,15 @@ label var vacaciones "Paid holidays"
 label var prima_navidad "Thirteenth month"
 label var salud_por_trabajo "Medical insurance from work"
 label var aporte_pension "Pension discount"
-label var trab_limpieza          "Trabajador de limpieza, incl. servicio doméstico (OFICIO 54 y 55)"
-label var trab_limpieza_estricta "Trabajador de limpieza sin servicio doméstico (OFICIO 55)"
+label var isco08_2d              "Ocupación ISCO-08, 2 dígitos (aprox. desde OFICIO CNO-70)"
+label var isco08_1d              "Ocupación ISCO-08, gran grupo"
+label var trab_limpieza          "Trabajador de limpieza, ISCO-08 91 (OFICIO 54, 55 y 56)"
+label var trab_limpieza_estricta "Trabajador de limpieza sin servicio doméstico (OFICIO 55 y 56)"
 label var ciiu3                  "Grupo CIIU Rev. 4 A.C. (3 dígitos)"
-label var sector                 "Sector (10 con más trabajadores de limpieza + Otros)"
+label var sector                 "Sector (11 con más trabajadores de limpieza + Otros)"
 label var sector_nolock          "Sector no-lockdown (10 con más trabajadores de limpieza + Otros)"
 label var cuarentena           "Sector en cuarentena en Q2 2020 (no exceptuado, Decreto 457/2020)"
+label var cuarentena_mes       "Sector en cuarentena en el mes (decreto vigente)"
 
 local vars ing_hogar ing_pc dec_ing dec_ingpc hrs_ppal hrs_sec ing_ind ing_sec ///
     ing_ppal extras_sal ing_nolab salud_publica sin_salud un_empleo multi_empleo ///
@@ -457,13 +560,13 @@ local vars ing_hogar ing_pc dec_ing dec_ingpc hrs_ppal hrs_sec ing_ind ing_sec /
 *------------------------------------------------------------------------------
 tabstat `vars' [aw = FEX_C], by(trimestre) stat(mean n) columns(statistics) format(%12.3f)
 
-keep DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n form_reducido ///
+keep DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n regimen form_reducido ///
      CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
-     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO trab_limpieza trab_limpieza_estricta sector cuarentena sector_nolock `vars'
+     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta sector cuarentena cuarentena_mes sector_nolock `vars'
 compress
-order DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n form_reducido ///
+order DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n regimen form_reducido ///
       CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
-     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO trab_limpieza trab_limpieza_estricta sector cuarentena sector_nolock `vars'
+     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta sector cuarentena cuarentena_mes sector_nolock `vars'
 save "$root/geih_colombia_2020_q1q2.dta", replace
 
 *==============================================================================
@@ -519,9 +622,32 @@ use "$root/geih_colombia_2020_q1q2.dta", clear
 tab sector trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
 tab sector cuarentena if trab_limpieza == 1, row nofreq
 
+* distribución completa: trabajadores de limpieza en todas las divisiones CIIU
+tab RAMA2D_R4 trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
+
 * tabla 2: trabajadores de limpieza en sectores no-lockdown
 tab sector_nolock trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
 
 * % de ocupados y de trabajadores de limpieza en sectores en cuarentena
 tab cuarentena trimestre if OCI == 1 [iw = FEX_C], col nofreq
 tab cuarentena trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
+
+*==============================================================================
+* 5. Análisis mensual según los cambios normativos
+*==============================================================================
+use "$root/geih_colombia_2020_q1q2.dta", clear
+
+* ocupados y trabajadores de limpieza (personas, expandidos) por mes
+tabstat FEX_C if OCI == 1, by(mes_n) stat(sum) format(%14.0fc)
+tabstat FEX_C if trab_limpieza == 1, by(mes_n) stat(sum) format(%14.0fc)
+
+* trabajadores de limpieza por sector y mes
+tab sector mes_n if trab_limpieza == 1 [iw = FEX_C], col nofreq
+
+* % de ocupados y de trabajadores de limpieza en sectores cerrados, según el
+* decreto vigente cada mes
+tab cuarentena_mes mes_n if OCI == 1 [iw = FEX_C], col nofreq
+tab cuarentena_mes mes_n if trab_limpieza == 1 [iw = FEX_C], col nofreq
+
+* trabajadores de limpieza según el régimen normativo
+tab regimen if trab_limpieza == 1
