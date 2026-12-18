@@ -9,6 +9,10 @@
 *
 * Insumos: los zips mensuales de la GEIH 2020 del DANE (1.Enero.zip a
 * 6.Junio.zip), en la carpeta $root/zips.
+*
+* Descarga de las bases (DANE, catálogo DANE-DIMPE-GEIH-2020):
+*   https://microdatos.dane.gov.co/index.php/catalog/780/get-microdata
+*   Bajar los archivos Enero, Febrero, Marzo, Abril, Mayo y Junio.
 * Resultado: geih_colombia_2020_q1q2.dta (variable trimestre: 1 = Q1, 2 = Q2).
 *
 * Disponibilidad:
@@ -66,6 +70,7 @@ local usar DIRECTORIO SECUENCIA_P ORDEN HOGAR CLASE AREA DPTO MES FEX_C ///
     P6630S1A1 P6630S2A1 P6630S3A1 P6630S4A1 P6630S6A1 ///
     P7040 P7045 P7070 P6800 P7090 P7110 P7120 P7130 P7150 ///
     P6880 P6426 P6440 P6460 P6590 P6424S1 P6424S2 P6920 ///
+    RAMA2D_R4 RAMA4D_R4 OFICIO ///
     P7500S1A1 P7500S2A1 P7500S3A1 ///
     P7510S1A1 P7510S2A1 P7510S3A1 P7510S5A1 P7510S6A1 P7510S7A1
 
@@ -139,6 +144,8 @@ gen indep = ocu & inlist(P6430, 4, 5, 9)
 gen miembro = !inlist(P6050, 6, 7, 8) // excluye servicio doméstico, pensionistas y trabajadores
 
 label var trimestre "Trimestre (1=ene-mar, 2=abr-jun)"
+label define trimestre 1 "Q1 (ene-mar 2020)" 2 "Q2 (abr-jun 2020)"
+label values trimestre trimestre
 label var form_reducido "Formulario telefónico reducido (cabecera, mar-jun)"
 
 * montos: 98 = no sabe, 99 = no informa
@@ -276,6 +283,89 @@ gen salud_por_trabajo = (P6100 == 1 & inlist(P6110, 1, 4)) if ocu & inlist(P6090
 gen aporte_pension = (P6920 == 1) if ocu & inlist(P6920, 1, 2, 3)
 
 *------------------------------------------------------------------------------
+* Sector de actividad (13 grandes sectores, CIIU Rev. 4 adaptada para Colombia)
+* Universo: ocupados. RAMA2D_R4 = división CIIU a 2 dígitos.
+*------------------------------------------------------------------------------
+gen sector = .
+replace sector = 1  if ocu & inrange(RAMA2D_R4,  1,  9)
+replace sector = 2  if ocu & inrange(RAMA2D_R4, 10, 33)
+replace sector = 3  if ocu & inrange(RAMA2D_R4, 35, 39)
+replace sector = 4  if ocu & inrange(RAMA2D_R4, 41, 43)
+replace sector = 5  if ocu & inrange(RAMA2D_R4, 45, 47)
+replace sector = 6  if ocu & inrange(RAMA2D_R4, 55, 56)
+replace sector = 7  if ocu & (inrange(RAMA2D_R4, 49, 53) | inrange(RAMA2D_R4, 58, 63))
+replace sector = 8  if ocu & inrange(RAMA2D_R4, 64, 82)
+replace sector = 9  if ocu & inlist(RAMA2D_R4, 84, 99)
+replace sector = 10 if ocu & RAMA2D_R4 == 85
+replace sector = 11 if ocu & inrange(RAMA2D_R4, 86, 88)
+replace sector = 12 if ocu & inrange(RAMA2D_R4, 90, 96)
+replace sector = 13 if ocu & inrange(RAMA2D_R4, 97, 98)
+
+label define sector ///
+    1  "Actividades primarias (agro, pesca, minería)" ///
+    2  "Industria manufacturera" ///
+    3  "Electricidad, gas, agua y residuos" ///
+    4  "Construcción" ///
+    5  "Comercio y reparación de vehículos" ///
+    6  "Hoteles y restaurantes" ///
+    7  "Transporte, almacenamiento y comunicaciones" ///
+    8  "Serv. financieros, inmobiliarios y empresariales" ///
+    9  "Administración pública y defensa" ///
+    10 "Enseñanza" ///
+    11 "Salud y servicios sociales" ///
+    12 "Otros servicios comunitarios y personales" ///
+    13 "Servicio doméstico (hogares empleadores)"
+label values sector sector
+
+*------------------------------------------------------------------------------
+* Trabajadores de limpieza (ocupación, no sector)
+* OFICIO = ocupación según la Clasificación Nacional de Ocupaciones (CNO-70,
+* adaptada de la CIUO-68). Grupo 55: conserjes, limpiadores y afines.
+* Grupo 54: servicio doméstico (empleadas domésticas, camareras de piso, etc.).
+*------------------------------------------------------------------------------
+gen trab_limpieza        = (OFICIO == 55)         if ocu & inrange(OFICIO, 1, 99)
+gen trab_limpieza_amplia = inlist(OFICIO, 54, 55) if ocu & inrange(OFICIO, 1, 99)
+
+*------------------------------------------------------------------------------
+* Dummy de cuarentena del sector en Q2 2020
+* 1 = actividad no exceptuada del aislamiento preventivo obligatorio
+*     (Decreto 457 de 2020, vigente desde el 25 de marzo y prorrogado en abril
+*     por el Decreto 531); 0 = actividad exceptuada (esencial).
+* Se clasifica por división CIIU (2 dígitos) y, en las divisiones mixtas
+* (industria, comercio, servicios de apoyo), por clase CIIU (4 dígitos).
+* Nota: construcción y parte de la industria reabrieron el 27 de abril
+* (Decreto 593) y parte del comercio desde el 11 de mayo (Decreto 636).
+*------------------------------------------------------------------------------
+gen cuarentena = 1 if ocu & inrange(RAMA2D_R4, 1, 99)
+
+* divisiones exceptuadas: agro y minería; alimentos, bebidas, combustibles y
+* farmacéuticos; servicios públicos; transporte, almacenamiento y correo;
+* telecomunicaciones, medios y procesamiento de datos; finanzas; veterinarias;
+* vigilancia; administración pública; salud y asistencia social; organismos
+* extraterritoriales
+replace cuarentena = 0 if ocu & (inrange(RAMA2D_R4, 1, 9) | inlist(RAMA2D_R4, 10, 11, 19, 21) ///
+    | inrange(RAMA2D_R4, 35, 39) | inrange(RAMA2D_R4, 49, 53)                ///
+    | inlist(RAMA2D_R4, 58, 60, 61, 62, 63) | inrange(RAMA2D_R4, 64, 66)    ///
+    | inlist(RAMA2D_R4, 75, 80, 84, 99) | inrange(RAMA2D_R4, 86, 88))
+
+* clases exceptuadas dentro de divisiones restringidas
+* industria: abonos, agroquímicos, jabones y limpieza, papel higiénico,
+* instrumentos médicos
+replace cuarentena = 0 if ocu & inlist(RAMA4D_R4, 1709, 2012, 2021, 2023, 3250)
+* comercio mayorista: materias primas agropecuarias, alimentos, bebidas,
+* medicamentos, combustibles, agroquímicos
+replace cuarentena = 0 if ocu & inlist(RAMA4D_R4, 4620, 4631, 4632, 4645, 4661, 4664)
+* comercio minorista: supermercados, alimentos, bebidas, combustibles,
+* droguerías, ventas móviles de alimentos, ventas por internet
+replace cuarentena = 0 if ocu & inlist(RAMA4D_R4, 4711, 4721, 4722, 4723, 4724, 4729)
+replace cuarentena = 0 if ocu & inlist(RAMA4D_R4, 4731, 4732, 4773, 4781, 4791)
+* servicios: aseo de edificios, call centers, servicios funerarios
+replace cuarentena = 0 if ocu & inlist(RAMA4D_R4, 8110, 8121, 8129, 8220, 9603)
+
+label define cuarentena 0 "Sector exceptuado (esencial)" 1 "Sector en cuarentena"
+label values cuarentena cuarentena
+
+*------------------------------------------------------------------------------
 * Etiquetas (nombres de la lista de la cátedra)
 *------------------------------------------------------------------------------
 label var ing_hogar "Household income"
@@ -313,6 +403,10 @@ label var vacaciones "Paid holidays"
 label var prima_navidad "Thirteenth month"
 label var salud_por_trabajo "Medical insurance from work"
 label var aporte_pension "Pension discount"
+label var sector               "Sector de actividad (CIIU Rev. 4 A.C., 13 grupos)"
+label var trab_limpieza        "Trabajador de limpieza (OFICIO 55: conserjes y limpiadores)"
+label var trab_limpieza_amplia "Limpieza incl. servicio doméstico (OFICIO 54 y 55)"
+label var cuarentena           "Sector en cuarentena en Q2 2020 (no exceptuado, Decreto 457/2020)"
 
 local vars ing_hogar ing_pc dec_ing dec_ingpc hrs_ppal hrs_sec ing_ind ing_sec ///
     ing_ppal extras_sal ing_nolab salud_publica sin_salud un_empleo multi_empleo ///
@@ -328,10 +422,12 @@ local vars ing_hogar ing_pc dec_ing dec_ingpc hrs_ppal hrs_sec ing_ind ing_sec /
 tabstat `vars' [aw = FEX_C], by(trimestre) stat(mean n) columns(statistics) format(%12.3f)
 
 keep DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n form_reducido ///
-     CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI `vars'
+     CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
+     RAMA2D_R4 RAMA4D_R4 OFICIO sector trab_limpieza trab_limpieza_amplia cuarentena `vars'
 compress
 order DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n form_reducido ///
-      CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI `vars'
+      CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
+     RAMA2D_R4 RAMA4D_R4 OFICIO sector trab_limpieza trab_limpieza_amplia cuarentena `vars'
 save "$root/geih_colombia_2020_q1q2.dta", replace
 
 *==============================================================================
@@ -376,3 +472,20 @@ foreach par in "3 5" "4 5" {
     sum mismo_sexo edad_ok misma_area
     restore
 }
+
+*==============================================================================
+* 4. Trabajadores de limpieza por sector y sectores en cuarentena
+*==============================================================================
+use "$root/geih_colombia_2020_q1q2.dta", clear
+
+* distribución de los trabajadores de limpieza entre sectores (% por trimestre)
+tab sector trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
+
+* ídem, incluyendo servicio doméstico
+tab sector trimestre if trab_limpieza_amplia == 1 [iw = FEX_C], col nofreq
+
+* % de ocupados en sectores en cuarentena
+tab cuarentena trimestre if OCI == 1 [iw = FEX_C], col nofreq
+
+* % de trabajadores de limpieza en sectores en cuarentena
+tab cuarentena trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
