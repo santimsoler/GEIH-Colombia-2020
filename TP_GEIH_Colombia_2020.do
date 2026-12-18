@@ -22,8 +22,8 @@
 * trabajo. El resto (rural) siguió con el formulario completo.
 * - La tabla "Otros ingresos" solo está en enero y febrero. Por eso el ingreso
 * total individual y del hogar (y sus deciles) solo existen en ene-feb.
-* - "Sick leave days" y "Formal receipt for payment" no tienen pregunta
-* equivalente en la GEIH 2020: no se construyen.
+* - "Sick leave days", "Formal receipt for payment" y "No receipt for payment"
+* no tienen pregunta equivalente en la GEIH 2020: no se construyen.
 *==============================================================================
 
 clear all
