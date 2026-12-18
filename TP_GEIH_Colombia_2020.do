@@ -283,48 +283,48 @@ gen salud_por_trabajo = (P6100 == 1 & inlist(P6110, 1, 4)) if ocu & inlist(P6090
 gen aporte_pension = (P6920 == 1) if ocu & inlist(P6920, 1, 2, 3)
 
 *------------------------------------------------------------------------------
-* Sector de actividad (13 grandes sectores, CIIU Rev. 4 adaptada para Colombia)
-* Universo: ocupados. RAMA2D_R4 = división CIIU a 2 dígitos.
-*------------------------------------------------------------------------------
-gen sector = .
-replace sector = 1  if ocu & inrange(RAMA2D_R4,  1,  9)
-replace sector = 2  if ocu & inrange(RAMA2D_R4, 10, 33)
-replace sector = 3  if ocu & inrange(RAMA2D_R4, 35, 39)
-replace sector = 4  if ocu & inrange(RAMA2D_R4, 41, 43)
-replace sector = 5  if ocu & inrange(RAMA2D_R4, 45, 47)
-replace sector = 6  if ocu & inrange(RAMA2D_R4, 55, 56)
-replace sector = 7  if ocu & (inrange(RAMA2D_R4, 49, 53) | inrange(RAMA2D_R4, 58, 63))
-replace sector = 8  if ocu & inrange(RAMA2D_R4, 64, 82)
-replace sector = 9  if ocu & inlist(RAMA2D_R4, 84, 99)
-replace sector = 10 if ocu & RAMA2D_R4 == 85
-replace sector = 11 if ocu & inrange(RAMA2D_R4, 86, 88)
-replace sector = 12 if ocu & inrange(RAMA2D_R4, 90, 96)
-replace sector = 13 if ocu & inrange(RAMA2D_R4, 97, 98)
-
-label define sector ///
-    1  "Actividades primarias (agro, pesca, minería)" ///
-    2  "Industria manufacturera" ///
-    3  "Electricidad, gas, agua y residuos" ///
-    4  "Construcción" ///
-    5  "Comercio y reparación de vehículos" ///
-    6  "Hoteles y restaurantes" ///
-    7  "Transporte, almacenamiento y comunicaciones" ///
-    8  "Serv. financieros, inmobiliarios y empresariales" ///
-    9  "Administración pública y defensa" ///
-    10 "Enseñanza" ///
-    11 "Salud y servicios sociales" ///
-    12 "Otros servicios comunitarios y personales" ///
-    13 "Servicio doméstico (hogares empleadores)"
-label values sector sector
-
-*------------------------------------------------------------------------------
 * Trabajadores de limpieza (ocupación, no sector)
 * OFICIO = ocupación según la Clasificación Nacional de Ocupaciones (CNO-70,
-* adaptada de la CIUO-68). Grupo 55: conserjes, limpiadores y afines.
-* Grupo 54: servicio doméstico (empleadas domésticas, camareras de piso, etc.).
+* adaptada de la CIUO-68).
+*   Grupo 55: conserjes, limpiadores y afines.
+*   Grupo 54: servicio doméstico (empleadas domésticas, camareras de piso).
+* Como en el ejemplo de Argentina, se incluye el servicio doméstico.
 *------------------------------------------------------------------------------
-gen trab_limpieza        = (OFICIO == 55)         if ocu & inrange(OFICIO, 1, 99)
-gen trab_limpieza_amplia = inlist(OFICIO, 54, 55) if ocu & inrange(OFICIO, 1, 99)
+gen trab_limpieza           = inlist(OFICIO, 54, 55) if ocu & inrange(OFICIO, 1, 99)
+gen trab_limpieza_estricta  = (OFICIO == 55)         if ocu & inrange(OFICIO, 1, 99)
+
+* grupo CIIU a 3 dígitos (para armar los sectores)
+gen ciiu3 = floor(RAMA4D_R4 / 10) if ocu & RAMA4D_R4 > 0
+
+*------------------------------------------------------------------------------
+* Sector de actividad: los 10 sectores con más trabajadores de limpieza en Q1
+* 2020 (86% del total), más "Otros". Siguiendo el ejemplo de Argentina.
+*------------------------------------------------------------------------------
+gen sector = 11 if ocu & !missing(ciiu3)
+replace sector = 1  if ocu & ciiu3 == 970                   // hogares empleadores
+replace sector = 2  if ocu & inrange(ciiu3, 851, 856)       // educación
+replace sector = 3  if ocu & inrange(ciiu3, 841, 843)       // administración pública
+replace sector = 4  if ocu & inlist(ciiu3, 811, 812)        // servicios a edificios y limpieza
+replace sector = 5  if ocu & inrange(ciiu3, 861, 869)       // salud humana
+replace sector = 6  if ocu & ciiu3 == 949                   // otras asociaciones
+replace sector = 7  if ocu & ciiu3 == 889                   // asistencia social sin alojamiento
+replace sector = 8  if ocu & ciiu3 == 682                   // inmobiliarias (propiedad horizontal)
+replace sector = 9  if ocu & inrange(ciiu3, 551, 559)       // alojamiento
+replace sector = 10 if ocu & inrange(ciiu3, 931, 932)       // deportes y recreación
+
+label define sector ///
+    1  "Hogares empleadores de personal doméstico" ///
+    2  "Educación" ///
+    3  "Administración pública" ///
+    4  "Servicios a edificios y limpieza general" ///
+    5  "Salud humana" ///
+    6  "Otras asociaciones n.c.p." ///
+    7  "Asistencia social sin alojamiento" ///
+    8  "Actividades inmobiliarias (incl. propiedad horizontal)" ///
+    9  "Alojamiento (hoteles y similares)" ///
+    10 "Actividades deportivas y recreativas" ///
+    11 "Otros"
+label values sector sector
 
 *------------------------------------------------------------------------------
 * Dummy de cuarentena del sector en Q2 2020
@@ -335,6 +335,9 @@ gen trab_limpieza_amplia = inlist(OFICIO, 54, 55) if ocu & inrange(OFICIO, 1, 99
 * (industria, comercio, servicios de apoyo), por clase CIIU (4 dígitos).
 * Nota: construcción y parte de la industria reabrieron el 27 de abril
 * (Decreto 593) y parte del comercio desde el 11 de mayo (Decreto 636).
+* Diferencias con el ejemplo de Argentina: en Colombia quedaron exceptuados
+* los servidores públicos necesarios para la emergencia (numeral 13) y las
+* empresas de aseo de edificios públicos y comunes (numeral 24).
 *------------------------------------------------------------------------------
 gen cuarentena = 1 if ocu & inrange(RAMA2D_R4, 1, 99)
 
@@ -364,6 +367,37 @@ replace cuarentena = 0 if ocu & inlist(RAMA4D_R4, 8110, 8121, 8129, 8220, 9603)
 
 label define cuarentena 0 "Sector exceptuado (esencial)" 1 "Sector en cuarentena"
 label values cuarentena cuarentena
+
+*------------------------------------------------------------------------------
+* Sectores no-lockdown: los 10 sectores exceptuados de la cuarentena con más
+* trabajadores de limpieza en Q1 2020, más "Otros no-lockdown".
+* Solo se define para ocupados en sectores exceptuados (cuarentena == 0).
+*------------------------------------------------------------------------------
+gen sector_nolock = 11 if ocu & cuarentena == 0 & !missing(ciiu3)
+replace sector_nolock = 1  if sector_nolock < . & inlist(ciiu3, 811, 812)     // servicios a edificios y limpieza
+replace sector_nolock = 2  if sector_nolock < . & ciiu3 == 889                // asistencia social sin alojamiento
+replace sector_nolock = 3  if sector_nolock < . & inrange(ciiu3, 841, 843)    // administración pública
+replace sector_nolock = 4  if sector_nolock < . & inrange(ciiu3, 861, 869)    // salud humana
+replace sector_nolock = 5  if sector_nolock < . & ciiu3 == 641                // intermediación monetaria (bancos)
+replace sector_nolock = 6  if sector_nolock < . & ciiu3 == 522                // actividades auxiliares del transporte
+replace sector_nolock = 7  if sector_nolock < . & ciiu3 == 471                // comercio no especializado, predominio alimentos
+replace sector_nolock = 8  if sector_nolock < . & ciiu3 == 472                // comercio minorista de alimentos, bebidas y tabaco
+replace sector_nolock = 9  if sector_nolock < . & inrange(ciiu3, 101, 110)    // elaboración de alimentos y bebidas
+replace sector_nolock = 10 if sector_nolock < . & ciiu3 == 492                // transporte terrestre de pasajeros
+
+label define sector_nolock ///
+    1  "Servicios a edificios y limpieza general" ///
+    2  "Asistencia social sin alojamiento" ///
+    3  "Administración pública" ///
+    4  "Salud humana" ///
+    5  "Bancos (intermediación monetaria)" ///
+    6  "Actividades auxiliares del transporte" ///
+    7  "Supermercados (predominio de alimentos)" ///
+    8  "Comercio minorista de alimentos y bebidas" ///
+    9  "Elaboración de alimentos y bebidas" ///
+    10 "Transporte terrestre de pasajeros" ///
+    11 "Otros no-lockdown"
+label values sector_nolock sector_nolock
 
 *------------------------------------------------------------------------------
 * Etiquetas (nombres de la lista de la cátedra)
@@ -403,9 +437,11 @@ label var vacaciones "Paid holidays"
 label var prima_navidad "Thirteenth month"
 label var salud_por_trabajo "Medical insurance from work"
 label var aporte_pension "Pension discount"
-label var sector               "Sector de actividad (CIIU Rev. 4 A.C., 13 grupos)"
-label var trab_limpieza        "Trabajador de limpieza (OFICIO 55: conserjes y limpiadores)"
-label var trab_limpieza_amplia "Limpieza incl. servicio doméstico (OFICIO 54 y 55)"
+label var trab_limpieza          "Trabajador de limpieza, incl. servicio doméstico (OFICIO 54 y 55)"
+label var trab_limpieza_estricta "Trabajador de limpieza sin servicio doméstico (OFICIO 55)"
+label var ciiu3                  "Grupo CIIU Rev. 4 A.C. (3 dígitos)"
+label var sector                 "Sector (10 con más trabajadores de limpieza + Otros)"
+label var sector_nolock          "Sector no-lockdown (10 con más trabajadores de limpieza + Otros)"
 label var cuarentena           "Sector en cuarentena en Q2 2020 (no exceptuado, Decreto 457/2020)"
 
 local vars ing_hogar ing_pc dec_ing dec_ingpc hrs_ppal hrs_sec ing_ind ing_sec ///
@@ -423,11 +459,11 @@ tabstat `vars' [aw = FEX_C], by(trimestre) stat(mean n) columns(statistics) form
 
 keep DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n form_reducido ///
      CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
-     RAMA2D_R4 RAMA4D_R4 OFICIO sector trab_limpieza trab_limpieza_amplia cuarentena `vars'
+     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO trab_limpieza trab_limpieza_estricta sector cuarentena sector_nolock `vars'
 compress
 order DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n form_reducido ///
       CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
-     RAMA2D_R4 RAMA4D_R4 OFICIO sector trab_limpieza trab_limpieza_amplia cuarentena `vars'
+     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO trab_limpieza trab_limpieza_estricta sector cuarentena sector_nolock `vars'
 save "$root/geih_colombia_2020_q1q2.dta", replace
 
 *==============================================================================
@@ -478,14 +514,14 @@ foreach par in "3 5" "4 5" {
 *==============================================================================
 use "$root/geih_colombia_2020_q1q2.dta", clear
 
-* distribución de los trabajadores de limpieza entre sectores (% por trimestre)
+* tabla 1: distribución de los trabajadores de limpieza entre sectores y
+* dummy de cuarentena de cada sector
 tab sector trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
+tab sector cuarentena if trab_limpieza == 1, row nofreq
 
-* ídem, incluyendo servicio doméstico
-tab sector trimestre if trab_limpieza_amplia == 1 [iw = FEX_C], col nofreq
+* tabla 2: trabajadores de limpieza en sectores no-lockdown
+tab sector_nolock trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
 
-* % de ocupados en sectores en cuarentena
+* % de ocupados y de trabajadores de limpieza en sectores en cuarentena
 tab cuarentena trimestre if OCI == 1 [iw = FEX_C], col nofreq
-
-* % de trabajadores de limpieza en sectores en cuarentena
 tab cuarentena trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
