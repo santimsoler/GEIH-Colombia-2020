@@ -307,7 +307,9 @@ gen aporte_pension = (P6920 == 1) if ocu & inlist(P6920, 1, 2, 3)
 * que la correspondencia es aproximada: se asigna el grupo ISCO-08 principal
 * de cada grupo CIUO-68. Casos ambiguos: 07 enfermería (32/22), 49
 * vendedores n.c.p. (95/52), 55 conserjes (91/515), 62 trabajadores
-* agropecuarios (92/61), 60 administradores agropecuarios (13/61).
+* agropecuarios (92/61), 60 administradores agropecuarios (13/61), 56
+* lavanderos y tintoreros (8157/9121: se asignan a 81, operadores de
+* máquinas de lavandería, para no incluirlos entre los limpiadores).
 *------------------------------------------------------------------------------
 recode OFICIO ///
     (1 2 5 8             = 21) /// científicos, ingenieros, matemáticos
@@ -331,7 +333,7 @@ recode OFICIO ///
     (41 42 45            = 52) /// comerciantes y vendedores
     (49                  = 95) /// vendedores ambulantes y n.c.p.
     (58                  = 54) /// protección y vigilancia
-    (54 55 56            = 91) /// limpiadores y asistentes
+    (54 55               = 91) /// limpiadores y asistentes
     (61                  = 61) /// agricultores
     (63 64               = 62) /// forestales y pescadores
     (62                  = 92) /// trabajadores agropecuarios
@@ -341,7 +343,7 @@ recode OFICIO ///
     (85                  = 74) /// electricistas
     (76 77 78 79 80 81   = 75) /// alimentos, textiles, calzado, madera
     (86                  = 35) /// operadores de equipos de sonido y emisión
-    (71 72 73 74 75 90 91 96 = 81) /// operadores de planta y máquinas
+    (56 71 72 73 74 75 90 91 96 = 81) /// operadores de planta y máquinas (incl. lavandería)
     (97 98               = 83) /// conductores y operadores de equipos
     (99                  = 93) /// peones
     (0                   = .)  /// sin clasificar
@@ -360,22 +362,21 @@ label values isco08_1d isco08_1d
 * asistentes"), en todos los sectores en que trabajan. En OFICIO (CNO-70):
 *   54: servicio doméstico (empleadas domésticas, camareras de piso)
 *   55: conserjes, limpiadores y afines
-*   56: lavanderos, tintoreros y planchadores
+* No se incluyen los lavanderos y tintoreros (56).
 *------------------------------------------------------------------------------
 gen trab_limpieza           = (isco08_2d == 91)      if ocu & inrange(OFICIO, 1, 99)
-gen trab_limpieza_estricta  = inlist(OFICIO, 55, 56) if ocu & inrange(OFICIO, 1, 99)
+gen trab_limpieza_estricta  = (OFICIO == 55)         if ocu & inrange(OFICIO, 1, 99)
 
 * grupo CIIU a 3 dígitos (para armar los sectores)
 gen ciiu3 = floor(RAMA4D_R4 / 10) if ocu & RAMA4D_R4 > 0
 
 *------------------------------------------------------------------------------
-* Sector de actividad: los sectores de la lista de Argentina con más
-* trabajadores de limpieza en Q1 2020, más lavanderías y otros servicios
-* personales (CIIU 960). Juntos cubren el 90% de los trabajadores de limpieza;
-* el resto va a "Otros". La distribución completa por división CIIU está en
-* la sección 4.
+* Sector de actividad: los 10 sectores con más trabajadores de limpieza en Q1
+* 2020, siguiendo la lista de Argentina. Juntos cubren el 89% de los
+* trabajadores de limpieza; el resto va a "Otros". La distribución completa
+* por división CIIU está en la sección 4.
 *------------------------------------------------------------------------------
-gen sector = 12 if ocu & !missing(ciiu3)
+gen sector = 11 if ocu & !missing(ciiu3)
 replace sector = 1  if ocu & ciiu3 == 970                   // hogares empleadores
 replace sector = 2  if ocu & inrange(ciiu3, 851, 856)       // educación
 replace sector = 3  if ocu & inrange(ciiu3, 841, 843)       // administración pública
@@ -386,7 +387,6 @@ replace sector = 7  if ocu & ciiu3 == 889                   // asistencia social
 replace sector = 8  if ocu & ciiu3 == 682                   // inmobiliarias (propiedad horizontal)
 replace sector = 9  if ocu & inrange(ciiu3, 551, 559)       // alojamiento
 replace sector = 10 if ocu & inrange(ciiu3, 931, 932)       // deportes y recreación
-replace sector = 11 if ocu & ciiu3 == 960                   // lavanderías y otros servicios personales
 
 label define sector ///
     1  "Hogares empleadores de personal doméstico" ///
@@ -399,8 +399,7 @@ label define sector ///
     8  "Actividades inmobiliarias (incl. propiedad horizontal)" ///
     9  "Alojamiento (hoteles y similares)" ///
     10 "Actividades deportivas y recreativas" ///
-    11 "Lavanderías y otros servicios personales" ///
-    12 "Otros"
+    11 "Otros"
 label values sector sector
 
 *------------------------------------------------------------------------------
@@ -539,10 +538,10 @@ label var salud_por_trabajo "Medical insurance from work"
 label var aporte_pension "Pension discount"
 label var isco08_2d              "Ocupación ISCO-08, 2 dígitos (aprox. desde OFICIO CNO-70)"
 label var isco08_1d              "Ocupación ISCO-08, gran grupo"
-label var trab_limpieza          "Trabajador de limpieza, ISCO-08 91 (OFICIO 54, 55 y 56)"
-label var trab_limpieza_estricta "Trabajador de limpieza sin servicio doméstico (OFICIO 55 y 56)"
+label var trab_limpieza          "Trabajador de limpieza, ISCO-08 91 (OFICIO 54 y 55)"
+label var trab_limpieza_estricta "Trabajador de limpieza sin servicio doméstico (OFICIO 55)"
 label var ciiu3                  "Grupo CIIU Rev. 4 A.C. (3 dígitos)"
-label var sector                 "Sector (11 con más trabajadores de limpieza + Otros)"
+label var sector                 "Sector (10 con más trabajadores de limpieza + Otros)"
 label var sector_nolock          "Sector no-lockdown (10 con más trabajadores de limpieza + Otros)"
 label var cuarentena           "Sector en cuarentena en Q2 2020 (no exceptuado, Decreto 457/2020)"
 label var cuarentena_mes       "Sector en cuarentena en el mes (decreto vigente)"
