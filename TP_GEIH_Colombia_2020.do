@@ -1,7 +1,7 @@
 *==============================================================================
 * TP Desarrollo Económico Aplicado - Maestría en Economía Aplicada (UBA)
 * Encuestas de hogares 2020 - Colombia (GEIH, DANE)
-* Alumnos: César Leonardo Ferrer y Santiago Martínez Soler
+* Alumno: Santiago Martínez Soler
 * Profesora: Vera Chiodi
 *
 * Arma la base de personas del primer (ene-mar) y segundo (abr-jun) trimestre

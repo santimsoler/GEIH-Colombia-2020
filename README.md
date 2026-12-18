@@ -1,7 +1,7 @@
 # GEIH Colombia 2020 — Encuestas de hogares Q1 y Q2
 
 TP de Desarrollo Económico Aplicado (Maestría en Economía Aplicada, UBA).
-Profesora: Vera Chiodi. Alumnos: César Leonardo Ferrer y Santiago Martínez Soler.
+Profesora: Vera Chiodi. Alumno: Santiago Martínez Soler.
 
 | Archivo | Qué es |
 |---|---|
