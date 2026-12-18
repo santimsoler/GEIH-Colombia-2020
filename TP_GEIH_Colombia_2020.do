@@ -423,6 +423,58 @@ label define sector ///
 label values sector sector
 
 *------------------------------------------------------------------------------
+* Sección CIIU Rev. 4 A.C. (21 grandes sectores, A a U): cubre todos los
+* sectores de la economía, para ver a todos los ocupados y a todos los
+* trabajadores de limpieza sin agrupar en "Otros".
+*------------------------------------------------------------------------------
+gen seccion = .
+replace seccion = 1  if ocu & inrange(RAMA2D_R4, 1, 3)
+replace seccion = 2  if ocu & inrange(RAMA2D_R4, 5, 9)
+replace seccion = 3  if ocu & inrange(RAMA2D_R4, 10, 33)
+replace seccion = 4  if ocu & RAMA2D_R4 == 35
+replace seccion = 5  if ocu & inrange(RAMA2D_R4, 36, 39)
+replace seccion = 6  if ocu & inrange(RAMA2D_R4, 41, 43)
+replace seccion = 7  if ocu & inrange(RAMA2D_R4, 45, 47)
+replace seccion = 8  if ocu & inrange(RAMA2D_R4, 49, 53)
+replace seccion = 9  if ocu & inrange(RAMA2D_R4, 55, 56)
+replace seccion = 10 if ocu & inrange(RAMA2D_R4, 58, 63)
+replace seccion = 11 if ocu & inrange(RAMA2D_R4, 64, 66)
+replace seccion = 12 if ocu & RAMA2D_R4 == 68
+replace seccion = 13 if ocu & inrange(RAMA2D_R4, 69, 75)
+replace seccion = 14 if ocu & inrange(RAMA2D_R4, 77, 82)
+replace seccion = 15 if ocu & RAMA2D_R4 == 84
+replace seccion = 16 if ocu & RAMA2D_R4 == 85
+replace seccion = 17 if ocu & inrange(RAMA2D_R4, 86, 88)
+replace seccion = 18 if ocu & inrange(RAMA2D_R4, 90, 93)
+replace seccion = 19 if ocu & inrange(RAMA2D_R4, 94, 96)
+replace seccion = 20 if ocu & inrange(RAMA2D_R4, 97, 98)
+replace seccion = 21 if ocu & RAMA2D_R4 == 99
+
+label define seccion ///
+    1  "A Agricultura, ganadería y pesca" ///
+    2  "B Minas y canteras" ///
+    3  "C Industria manufacturera" ///
+    4  "D Electricidad y gas" ///
+    5  "E Agua y residuos" ///
+    6  "F Construcción" ///
+    7  "G Comercio y reparación de vehículos" ///
+    8  "H Transporte y almacenamiento" ///
+    9  "I Alojamiento y comidas" ///
+    10 "J Información y comunicaciones" ///
+    11 "K Financieras y seguros" ///
+    12 "L Inmobiliarias" ///
+    13 "M Profesionales y técnicas" ///
+    14 "N Servicios administrativos y de apoyo" ///
+    15 "O Administración pública" ///
+    16 "P Educación" ///
+    17 "Q Salud y asistencia social" ///
+    18 "R Arte y recreación" ///
+    19 "S Otros servicios" ///
+    20 "T Hogares empleadores" ///
+    21 "U Organismos extraterritoriales"
+label values seccion seccion
+
+*------------------------------------------------------------------------------
 * Dummy de cuarentena del sector en Q2 2020
 * 1 = actividad no exceptuada del aislamiento preventivo obligatorio
 *     (Decreto 457 de 2020, vigente desde el 25 de marzo y prorrogado en abril
@@ -562,6 +614,7 @@ label var trab_limpieza          "Trabajador de limpieza, ISCO-08 91 (OFICIO 54 
 label var trab_limpieza_estricta "Trabajador de limpieza sin servicio doméstico (OFICIO 55)"
 label var ciiu3                  "Grupo CIIU Rev. 4 A.C. (3 dígitos)"
 label var sector                 "Sector (10 con más trabajadores de limpieza + Otros)"
+label var seccion                "Sección CIIU Rev. 4 A.C. (A a U, todos los sectores)"
 label var sector_nolock          "Sector no-lockdown (10 con más trabajadores de limpieza + Otros)"
 label var cuarentena           "Sector en cuarentena en Q2 2020 (no exceptuado, Decreto 457/2020)"
 label var cuarentena_mes       "Sector en cuarentena en el mes (decreto vigente)"
@@ -582,11 +635,11 @@ tabstat `vars' [aw = FEX_C], by(trimestre) stat(mean n) columns(statistics) form
 
 keep DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n regimen form_reducido ///
      CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
-     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta trabajo_efectivo sector cuarentena cuarentena_mes sector_nolock `vars'
+     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta trabajo_efectivo sector seccion cuarentena cuarentena_mes sector_nolock `vars'
 compress
 order DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n regimen form_reducido ///
       CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
-     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta trabajo_efectivo sector cuarentena cuarentena_mes sector_nolock `vars'
+     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta trabajo_efectivo sector seccion cuarentena cuarentena_mes sector_nolock `vars'
 save "$root/geih_colombia_2020_q1q2.dta", replace
 
 *==============================================================================
@@ -642,7 +695,13 @@ use "$root/geih_colombia_2020_q1q2.dta", clear
 tab sector trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
 tab sector cuarentena if trab_limpieza == 1, row nofreq
 
-* distribución completa: trabajadores de limpieza en todas las divisiones CIIU
+* todos los sectores (secciones CIIU A a U): ocupados y trabajadores de
+* limpieza, y % de ocupados de cada sección en sectores en cuarentena
+tab seccion trimestre if OCI == 1 [iw = FEX_C], col nofreq
+tab seccion trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
+tab seccion cuarentena if OCI == 1 & trimestre == 1 [iw = FEX_C], row nofreq
+
+* detalle por división CIIU (2 dígitos)
 tab RAMA2D_R4 trimestre if trab_limpieza == 1 [iw = FEX_C], col nofreq
 
 * tabla 2: trabajadores de limpieza en sectores no-lockdown
@@ -663,6 +722,10 @@ tabstat FEX_C if trab_limpieza == 1, by(mes_n) stat(sum) format(%14.0fc)
 
 * trabajadores de limpieza por sector y mes
 tab sector mes_n if trab_limpieza == 1 [iw = FEX_C], col nofreq
+
+* todos los sectores (secciones CIIU) por mes: ocupados y limpieza
+tab seccion mes_n if OCI == 1 [iw = FEX_C], col nofreq
+tab seccion mes_n if trab_limpieza == 1 [iw = FEX_C], col nofreq
 
 * % de ocupados y de trabajadores de limpieza en sectores cerrados, según el
 * decreto vigente cada mes
