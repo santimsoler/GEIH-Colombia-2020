@@ -71,11 +71,11 @@ local usar DIRECTORIO SECUENCIA_P ORDEN HOGAR CLASE AREA DPTO MES FEX_C ///
     P6630S1A1 P6630S2A1 P6630S3A1 P6630S4A1 P6630S6A1 ///
     P7040 P7045 P7070 P6800 P7090 P7110 P7120 P7130 P7150 ///
     P6880 P6426 P6440 P6460 P6590 P6424S1 P6424S2 P6920 ///
-    RAMA2D_R4 RAMA4D_R4 OFICIO ///
+    RAMA2D_R4 RAMA4D_R4 OFICIO P6240 P6250 ///
     P7500S1A1 P7500S2A1 P7500S3A1 ///
     P7510S1A1 P7510S2A1 P7510S3A1 P7510S5A1 P7510S6A1 P7510S7A1
 
-tempfile acum ocu oi
+tempfile acum ocu oi ft
 
 foreach m in 01 02 03 04 05 06 {
 
@@ -90,6 +90,14 @@ foreach m in 01 02 03 04 05 06 {
     rename *, upper
     keep DIRECTORIO SECUENCIA_P ORDEN P* RAMA2D_R4 RAMA4D_R4 OFICIO
     save `ocu', replace
+
+    * --- fuerza de trabajo (¿trabajó la semana pasada?)
+    local f : dir "`dtadir'" files "Fuerza*", respectcase
+    local f : word 1 of `f'
+    use "`dtadir'/`f'", clear
+    rename *, upper
+    keep DIRECTORIO SECUENCIA_P ORDEN P6240 P6250
+    save `ft', replace
 
     * --- otros ingresos (solo existe en enero y febrero)
     local f : dir "`dtadir'" files "Otros ingresos*", respectcase
@@ -110,6 +118,7 @@ foreach m in 01 02 03 04 05 06 {
     cap rename FEX_C_2011 FEX_C
 
     merge 1:1 DIRECTORIO SECUENCIA_P ORDEN using `ocu', nogen keep(master match)
+    merge 1:1 DIRECTORIO SECUENCIA_P ORDEN using `ft', nogen keep(master match)
     if `hay_oi' merge 1:1 DIRECTORIO SECUENCIA_P ORDEN using `oi', nogen keep(master match)
 
     local keep ""
@@ -367,6 +376,17 @@ label values isco08_1d isco08_1d
 gen trab_limpieza           = (isco08_2d == 91)      if ocu & inrange(OFICIO, 1, 99)
 gen trab_limpieza_estricta  = (OFICIO == 55)         if ocu & inrange(OFICIO, 1, 99)
 
+*------------------------------------------------------------------------------
+* Trabajo efectivo: la GEIH cuenta como ocupado a quien trabajó al menos una
+* hora en la semana de referencia o tenía empleo y no trabajó (ausencia
+* temporal: vacaciones, licencia o, en 2020, la cuarentena).
+* trabajo_efectivo = 1 si trabajó (P6240 == 1: la actividad principal fue
+* trabajar, o P6250 == 1: hizo alguna actividad paga de una hora o más).
+*------------------------------------------------------------------------------
+gen trabajo_efectivo = (P6240 == 1 | P6250 == 1) if ocu
+label define trabajo_efectivo 0 "Con empleo, no trabajó" 1 "Trabajó"
+label values trabajo_efectivo trabajo_efectivo
+
 * grupo CIIU a 3 dígitos (para armar los sectores)
 gen ciiu3 = floor(RAMA4D_R4 / 10) if ocu & RAMA4D_R4 > 0
 
@@ -545,6 +565,7 @@ label var sector                 "Sector (10 con más trabajadores de limpieza +
 label var sector_nolock          "Sector no-lockdown (10 con más trabajadores de limpieza + Otros)"
 label var cuarentena           "Sector en cuarentena en Q2 2020 (no exceptuado, Decreto 457/2020)"
 label var cuarentena_mes       "Sector en cuarentena en el mes (decreto vigente)"
+label var trabajo_efectivo     "Trabajó en la semana de referencia (ocupados)"
 
 local vars ing_hogar ing_pc dec_ing dec_ingpc hrs_ppal hrs_sec ing_ind ing_sec ///
     ing_ppal extras_sal ing_nolab salud_publica sin_salud un_empleo multi_empleo ///
@@ -561,11 +582,11 @@ tabstat `vars' [aw = FEX_C], by(trimestre) stat(mean n) columns(statistics) form
 
 keep DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n regimen form_reducido ///
      CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
-     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta sector cuarentena cuarentena_mes sector_nolock `vars'
+     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta trabajo_efectivo sector cuarentena cuarentena_mes sector_nolock `vars'
 compress
 order DIRECTORIO SECUENCIA_P ORDEN HOGAR trimestre mes_n regimen form_reducido ///
       CLASE AREA DPTO FEX_C P6020 P6040 P6050 OCI DSI INI PETI ///
-     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta sector cuarentena cuarentena_mes sector_nolock `vars'
+     RAMA2D_R4 RAMA4D_R4 ciiu3 OFICIO isco08_2d isco08_1d trab_limpieza trab_limpieza_estricta trabajo_efectivo sector cuarentena cuarentena_mes sector_nolock `vars'
 save "$root/geih_colombia_2020_q1q2.dta", replace
 
 *==============================================================================
@@ -650,3 +671,7 @@ tab cuarentena_mes mes_n if trab_limpieza == 1 [iw = FEX_C], col nofreq
 
 * trabajadores de limpieza según el régimen normativo
 tab regimen if trab_limpieza == 1
+
+* ocupados con empleo que trabajaron o no en la semana de referencia, por mes
+tab trabajo_efectivo mes_n if OCI == 1 [iw = FEX_C], col nofreq
+tab trabajo_efectivo mes_n if trab_limpieza == 1 [iw = FEX_C], col nofreq
